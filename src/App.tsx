@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { MotionConfig } from 'motion/react';
 import modelsData from './data/models.json';
 import { CompareBar } from './components/CompareBar';
 import { CompareModal } from './components/CompareModal';
@@ -39,6 +39,8 @@ import {
 
 const ALL_MODELS = modelsData as AIModel[];
 const PAGE_SIZE = 50;
+const EXIT_DURATION_MS = 280;
+const ENTER_DURATION_MS = 340;
 
 const ASC_DEFAULT_SORT_KEYS = new Set<SortKey>([
   'model',
@@ -47,8 +49,13 @@ const ASC_DEFAULT_SORT_KEYS = new Set<SortKey>([
   'outputPrice',
 ]);
 
-type SlideMode = 'to-settings' | 'from-settings' | 'none';
 type MainAppView = Exclude<AppView, 'settings'>;
+type TransitionPhase =
+  | 'idle'
+  | 'exit-left'
+  | 'enter-right'
+  | 'exit-right'
+  | 'enter-left';
 
 const VIEW_LABELS: Record<MainAppView, string> = {
   home: 'Home page',
@@ -56,51 +63,12 @@ const VIEW_LABELS: Record<MainAppView, string> = {
   targets: 'Targeted models',
 };
 
-const PAGE_SLIDE_VARIANTS = {
-  initial: (mode: SlideMode) => {
-    if (mode === 'to-settings') {
-      return { x: '100vw', opacity: 0 };
-    }
-    if (mode === 'from-settings') {
-      return { x: '-100vw', opacity: 0 };
-    }
-    return { x: 0, opacity: 1 };
-  },
-  animate: {
-    x: 0,
-    opacity: 1,
-    transition: {
-      duration: 0.34,
-      ease: [0.16, 1, 0.3, 1] as const,
-    },
-  },
-  exit: (mode: SlideMode) => {
-    if (mode === 'to-settings') {
-      return {
-        x: '-100vw',
-        opacity: 0,
-        transition: {
-          duration: 0.28,
-          ease: [0.4, 0, 1, 1] as const,
-        },
-      };
-    }
-    if (mode === 'from-settings') {
-      return {
-        x: '100vw',
-        opacity: 0,
-        transition: {
-          duration: 0.28,
-          ease: [0.4, 0, 1, 1] as const,
-        },
-      };
-    }
-    return {
-      x: 0,
-      opacity: 1,
-      transition: { duration: 0.01 },
-    };
-  },
+const PHASE_CLASS_MAP: Record<TransitionPhase, string> = {
+  idle: '',
+  'exit-left': 'ff-slide-exit-left pointer-events-none',
+  'enter-right': 'ff-slide-enter-right',
+  'exit-right': 'ff-slide-exit-right pointer-events-none',
+  'enter-left': 'ff-slide-enter-left',
 };
 
 function hasAnyTrackedBenchmark(model: AIModel): boolean {
@@ -115,8 +83,9 @@ function hasAnyTrackedBenchmark(model: AIModel): boolean {
 
 export default function App() {
   const [activeView, setActiveView] = useState<AppView>('home');
+  const [renderedView, setRenderedView] = useState<AppView>('home');
   const [previousView, setPreviousView] = useState<MainAppView>('home');
-  const [slideMode, setSlideMode] = useState<SlideMode>('none');
+  const [transitionPhase, setTransitionPhase] = useState<TransitionPhase>('idle');
 
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [sortKey, setSortKey] = useState<SortKey>('sweBench');
@@ -128,6 +97,23 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>(loadAppSettings);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const exitTimerRef = useRef<number | null>(null);
+  const enterTimerRef = useRef<number | null>(null);
+
+  const clearTransitionTimers = useCallback(() => {
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+    if (enterTimerRef.current !== null) {
+      window.clearTimeout(enterTimerRef.current);
+      enterTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return clearTransitionTimers;
+  }, [clearTransitionTimers]);
 
   useEffect(() => {
     document.documentElement.dataset.animations = settings.animationsEnabled ? 'on' : 'off';
@@ -247,27 +233,60 @@ export default function App() {
     }
   }, []);
 
+  const runSequentialSlide = useCallback(
+    (targetView: AppView, direction: 'to-settings' | 'from-settings') => {
+      clearTransitionTimers();
+
+      if (!settings.animationsEnabled) {
+        setRenderedView(targetView);
+        setTransitionPhase('idle');
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        return;
+      }
+
+      setTransitionPhase(direction === 'to-settings' ? 'exit-left' : 'exit-right');
+
+      exitTimerRef.current = window.setTimeout(() => {
+        exitTimerRef.current = null;
+        setRenderedView(targetView);
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        setTransitionPhase(direction === 'to-settings' ? 'enter-right' : 'enter-left');
+
+        enterTimerRef.current = window.setTimeout(() => {
+          enterTimerRef.current = null;
+          setTransitionPhase('idle');
+        }, ENTER_DURATION_MS);
+      }, EXIT_DURATION_MS);
+    },
+    [clearTransitionTimers, settings.animationsEnabled]
+  );
+
   const handleNavigate = useCallback(
     (view: AppView) => {
       if (view === activeView) return;
+
       if (view === 'settings') {
         if (activeView !== 'settings') {
           setPreviousView(activeView);
         }
-        setSlideMode('to-settings');
         setActiveView('settings');
+        runSequentialSlide('settings', 'to-settings');
         return;
       }
 
       if (activeView === 'settings') {
-        setSlideMode('from-settings');
-      } else {
-        setSlideMode('none');
-        window.scrollTo({ top: 0, behavior: 'auto' });
+        setActiveView(view);
+        runSequentialSlide(view, 'from-settings');
+        return;
       }
+
+      clearTransitionTimers();
       setActiveView(view);
+      setRenderedView(view);
+      setTransitionPhase('idle');
+      window.scrollTo({ top: 0, behavior: 'auto' });
     },
-    [activeView]
+    [activeView, clearTransitionTimers, runSequentialSlide]
   );
 
   const handleOpenSettings = useCallback(() => {
@@ -325,10 +344,10 @@ export default function App() {
     handleNavigate,
   ]);
 
-  const showCompareBar = activeView !== 'settings' && compareModels.length > 0;
+  const showCompareBar = renderedView !== 'settings' && compareModels.length > 0;
 
   return (
-    <MotionConfig reducedMotion={settings.animationsEnabled ? 'user' : 'always'}>
+    <MotionConfig reducedMotion={settings.animationsEnabled ? 'never' : 'always'}>
       <div id="top" className="relative min-h-screen bg-black text-white">
         <VoidBackground
           animationsEnabled={settings.animationsEnabled}
@@ -344,117 +363,104 @@ export default function App() {
           />
 
           <div className="flex-1 w-full overflow-x-hidden">
-            <AnimatePresence
-              mode="wait"
-              custom={slideMode}
-              onExitComplete={() => {
-                window.scrollTo({ top: 0, behavior: 'auto' });
-              }}
+            <main
+              key={`${renderedView}-${transitionPhase === 'enter-right' || transitionPhase === 'enter-left' ? transitionPhase : 'view'}`}
+              className={`max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 ${PHASE_CLASS_MAP[transitionPhase]}`}
             >
-              <motion.main
-                key={activeView}
-                custom={slideMode}
-                variants={PAGE_SLIDE_VARIANTS}
-                initial="initial"
-                animate="animate"
-                exit="exit"
-                className="max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8"
-              >
-                {activeView === 'home' && (
-                  <HomePage
-                    allModels={ALL_MODELS}
-                    stats={stats}
-                    targetCount={targetedModels.length}
-                    animationsEnabled={settings.animationsEnabled}
-                    isTargeted={isTargeted}
-                    onNavigate={handleNavigate}
-                    onSelectModel={setSelectedModel}
-                    onToggleTarget={toggleTarget}
-                    onExploreProvider={handleExploreProvider}
-                  />
-                )}
+              {renderedView === 'home' && (
+                <HomePage
+                  allModels={ALL_MODELS}
+                  stats={stats}
+                  targetCount={targetedModels.length}
+                  animationsEnabled={settings.animationsEnabled}
+                  isTargeted={isTargeted}
+                  onNavigate={handleNavigate}
+                  onSelectModel={setSelectedModel}
+                  onToggleTarget={toggleTarget}
+                  onExploreProvider={handleExploreProvider}
+                />
+              )}
 
-                {activeView === 'search' && (
-                  <div className="space-y-6">
-                    <div className="space-y-2">
-                      <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                        Model search
-                      </h1>
-                      <p className="text-sm text-neutral-400 max-w-2xl">
-                        Search {stats.totalModels.toLocaleString('en-US')} models across{' '}
-                        {stats.totalProviders.toLocaleString('en-US')} providers, target favorites
-                        with the star icon, or select up to 3 to compare.
-                        {settings.requireAnyBenchmark
-                          ? ' Showing benchmarked models only.'
-                          : ''}
-                      </p>
-                    </div>
-
-                    <SearchAndFilters
-                      totalModels={stats.totalModels}
-                      filteredCount={sortedModels.length}
-                      filters={filters}
-                      providerCounts={providerCounts}
-                      availableYears={availableYears}
-                      searchInputRef={searchInputRef}
-                      keyboardShortcuts={settings.keyboardShortcuts}
-                      onSearchChange={(val) => updateFilter('search', val)}
-                      onProviderChange={(val) => updateFilter('provider', val)}
-                      onYearChange={(val) => updateFilter('year', val)}
-                      onPriceChange={(val: PriceFilter) => updateFilter('price', val)}
-                      onContextChange={(val: ContextFilter) => updateFilter('context', val)}
-                      onToggleBenchmark={handleToggleBenchmark}
-                      onResetFilters={handleResetFilters}
-                    />
-
-                    <ModelsTable
-                      models={pagedModels}
-                      totalCount={sortedModels.length}
-                      page={page}
-                      pageSize={PAGE_SIZE}
-                      sortKey={sortKey}
-                      sortDirection={sortDirection}
-                      compareIds={compareIds}
-                      compactTable={settings.compactTable}
-                      isTargeted={isTargeted}
-                      onSort={handleSort}
-                      onPageChange={setPage}
-                      onSelectModel={setSelectedModel}
-                      onToggleCompare={handleToggleCompare}
-                      onToggleTarget={toggleTarget}
-                      onResetFilters={handleResetFilters}
-                    />
+              {renderedView === 'search' && (
+                <div className="space-y-6">
+                  <div className="space-y-2">
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                      Model search
+                    </h1>
+                    <p className="text-sm text-neutral-400 max-w-2xl">
+                      Search {stats.totalModels.toLocaleString('en-US')} models across{' '}
+                      {stats.totalProviders.toLocaleString('en-US')} providers, target favorites
+                      with the star icon, or select up to 3 to compare.
+                      {settings.requireAnyBenchmark
+                        ? ' Showing benchmarked models only.'
+                        : ''}
+                    </p>
                   </div>
-                )}
 
-                {activeView === 'targets' && (
-                  <TargetedModelsView
-                    allModels={ALL_MODELS}
-                    targetedModels={targetedModels}
+                  <SearchAndFilters
+                    totalModels={stats.totalModels}
+                    filteredCount={sortedModels.length}
+                    filters={filters}
+                    providerCounts={providerCounts}
+                    availableYears={availableYears}
+                    searchInputRef={searchInputRef}
+                    keyboardShortcuts={settings.keyboardShortcuts}
+                    onSearchChange={(val) => updateFilter('search', val)}
+                    onProviderChange={(val) => updateFilter('provider', val)}
+                    onYearChange={(val) => updateFilter('year', val)}
+                    onPriceChange={(val: PriceFilter) => updateFilter('price', val)}
+                    onContextChange={(val: ContextFilter) => updateFilter('context', val)}
+                    onToggleBenchmark={handleToggleBenchmark}
+                    onResetFilters={handleResetFilters}
+                  />
+
+                  <ModelsTable
+                    models={pagedModels}
+                    totalCount={sortedModels.length}
+                    page={page}
+                    pageSize={PAGE_SIZE}
+                    sortKey={sortKey}
+                    sortDirection={sortDirection}
                     compareIds={compareIds}
+                    compactTable={settings.compactTable}
+                    isTargeted={isTargeted}
+                    onSort={handleSort}
+                    onPageChange={setPage}
                     onSelectModel={setSelectedModel}
-                    onToggleTarget={toggleTarget}
-                    onClearTargets={clearTargets}
                     onToggleCompare={handleToggleCompare}
-                    onQuickCompareTargeted={handleQuickCompareTargeted}
-                    onGoToSearch={() => handleNavigate('search')}
+                    onToggleTarget={toggleTarget}
+                    onResetFilters={handleResetFilters}
                   />
-                )}
+                </div>
+              )}
 
-                {activeView === 'settings' && (
-                  <SettingsPage
-                    settings={settings}
-                    targetCount={targetedModels.length}
-                    previousLabel={VIEW_LABELS[previousView]}
-                    onToggleSetting={handleToggleSetting}
-                    onResetSettings={handleResetSettings}
-                    onClearTargets={clearTargets}
-                    onBack={handleBackFromSettings}
-                    onOpenTargets={() => handleNavigate('targets')}
-                  />
-                )}
-              </motion.main>
-            </AnimatePresence>
+              {renderedView === 'targets' && (
+                <TargetedModelsView
+                  allModels={ALL_MODELS}
+                  targetedModels={targetedModels}
+                  compareIds={compareIds}
+                  onSelectModel={setSelectedModel}
+                  onToggleTarget={toggleTarget}
+                  onClearTargets={clearTargets}
+                  onToggleCompare={handleToggleCompare}
+                  onQuickCompareTargeted={handleQuickCompareTargeted}
+                  onGoToSearch={() => handleNavigate('search')}
+                />
+              )}
+
+              {renderedView === 'settings' && (
+                <SettingsPage
+                  settings={settings}
+                  targetCount={targetedModels.length}
+                  previousLabel={VIEW_LABELS[previousView]}
+                  onToggleSetting={handleToggleSetting}
+                  onResetSettings={handleResetSettings}
+                  onClearTargets={clearTargets}
+                  onBack={handleBackFromSettings}
+                  onOpenTargets={() => handleNavigate('targets')}
+                />
+              )}
+            </main>
           </div>
 
           <footer className="max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 mt-8 border-t border-white/15 text-xs text-neutral-400 flex flex-wrap items-center justify-between gap-4">
@@ -485,7 +491,7 @@ export default function App() {
           onToggleTarget={toggleTarget}
         />
 
-        {activeView !== 'settings' && (
+        {renderedView !== 'settings' && (
           <CompareBar
             selectedModels={compareModels}
             onRemoveModel={handleToggleCompare}
