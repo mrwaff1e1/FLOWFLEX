@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MotionConfig } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import modelsData from './data/models.json';
 import { CompareBar } from './components/CompareBar';
 import { CompareModal } from './components/CompareModal';
@@ -8,7 +8,7 @@ import { HomePage } from './components/HomePage';
 import { ModelDetailModal } from './components/ModelDetailModal';
 import { ModelsTable } from './components/ModelsTable';
 import { SearchAndFilters } from './components/SearchAndFilters';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsPage } from './components/SettingsPage';
 import { TargetedModelsView } from './components/TargetedModelsView';
 import { VoidBackground } from './components/VoidBackground';
 import { useAuthTargets } from './contexts/AuthTargetsContext';
@@ -29,21 +29,16 @@ import {
   getProviderCounts,
   sortModels,
 } from './utils/modelStats';
+import {
+  type AppSettings,
+  type BooleanSettingKey,
+  DEFAULT_APP_SETTINGS,
+  loadAppSettings,
+  saveAppSettings,
+} from './utils/settings';
 
 const ALL_MODELS = modelsData as AIModel[];
 const PAGE_SIZE = 50;
-const ANIMATIONS_STORAGE_KEY = 'flowflex_animations_enabled';
-
-function loadInitialAnimationsPref(): boolean {
-  try {
-    const raw = window.localStorage.getItem(ANIMATIONS_STORAGE_KEY);
-    if (raw === 'false') return false;
-    if (raw === 'true') return true;
-  } catch {
-    // Ignore storage access errors
-  }
-  return true;
-}
 
 const ASC_DEFAULT_SORT_KEYS = new Set<SortKey>([
   'model',
@@ -52,8 +47,77 @@ const ASC_DEFAULT_SORT_KEYS = new Set<SortKey>([
   'outputPrice',
 ]);
 
+type SlideMode = 'to-settings' | 'from-settings' | 'none';
+type MainAppView = Exclude<AppView, 'settings'>;
+
+const VIEW_LABELS: Record<MainAppView, string> = {
+  home: 'Home page',
+  search: 'Model search',
+  targets: 'Targeted models',
+};
+
+const PAGE_SLIDE_VARIANTS = {
+  initial: (mode: SlideMode) => {
+    if (mode === 'to-settings') {
+      return { x: '100vw', opacity: 0 };
+    }
+    if (mode === 'from-settings') {
+      return { x: '-100vw', opacity: 0 };
+    }
+    return { x: 0, opacity: 1 };
+  },
+  animate: {
+    x: 0,
+    opacity: 1,
+    transition: {
+      duration: 0.34,
+      ease: [0.16, 1, 0.3, 1] as const,
+    },
+  },
+  exit: (mode: SlideMode) => {
+    if (mode === 'to-settings') {
+      return {
+        x: '-100vw',
+        opacity: 0,
+        transition: {
+          duration: 0.28,
+          ease: [0.4, 0, 1, 1] as const,
+        },
+      };
+    }
+    if (mode === 'from-settings') {
+      return {
+        x: '100vw',
+        opacity: 0,
+        transition: {
+          duration: 0.28,
+          ease: [0.4, 0, 1, 1] as const,
+        },
+      };
+    }
+    return {
+      x: 0,
+      opacity: 1,
+      transition: { duration: 0.01 },
+    };
+  },
+};
+
+function hasAnyTrackedBenchmark(model: AIModel): boolean {
+  return (
+    model.sweBench !== null ||
+    model.gpqaDiamond !== null ||
+    model.mmluPro !== null ||
+    model.aime2025 !== null ||
+    model.liveCodeBench !== null
+  );
+}
+
 export default function App() {
   const [activeView, setActiveView] = useState<AppView>('home');
+  const [previousView, setPreviousView] = useState<MainAppView>('home');
+  const [slideMode, setSlideMode] = useState<SlideMode>('none');
+
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [sortKey, setSortKey] = useState<SortKey>('sweBench');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
@@ -61,22 +125,25 @@ export default function App() {
   const [selectedModel, setSelectedModel] = useState<AIModel | null>(null);
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [isCompareOpen, setIsCompareOpen] = useState<boolean>(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
-  const [animationsEnabled, setAnimationsEnabled] = useState<boolean>(loadInitialAnimationsPref);
+  const [settings, setSettings] = useState<AppSettings>(loadAppSettings);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    document.documentElement.dataset.animations = animationsEnabled ? 'on' : 'off';
-    try {
-      window.localStorage.setItem(ANIMATIONS_STORAGE_KEY, String(animationsEnabled));
-    } catch {
-      // Ignore storage access errors
-    }
-  }, [animationsEnabled]);
+    document.documentElement.dataset.animations = settings.animationsEnabled ? 'on' : 'off';
+    saveAppSettings(settings);
+  }, [settings]);
 
-  const handleToggleAnimations = useCallback(() => {
-    setAnimationsEnabled((prev) => !prev);
+  const handleToggleSetting = useCallback((key: BooleanSettingKey) => {
+    setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
+    if (key === 'requireAnyBenchmark') {
+      setPage(1);
+    }
+  }, []);
+
+  const handleResetSettings = useCallback(() => {
+    setSettings(DEFAULT_APP_SETTINGS);
+    setPage(1);
   }, []);
 
   const {
@@ -100,10 +167,11 @@ export default function App() {
     [targetIds, modelById]
   );
 
-  const filteredModels = useMemo(
-    () => filterModels(ALL_MODELS, filters),
-    [filters]
-  );
+  const filteredModels = useMemo(() => {
+    const base = filterModels(ALL_MODELS, filters);
+    if (!settings.requireAnyBenchmark) return base;
+    return base.filter(hasAnyTrackedBenchmark);
+  }, [filters, settings.requireAnyBenchmark]);
 
   const sortedModels = useMemo(
     () => sortModels(filteredModels, sortKey, sortDirection),
@@ -179,26 +247,52 @@ export default function App() {
     }
   }, []);
 
-  const handleNavigate = useCallback((view: AppView) => {
-    setActiveView(view);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
+  const handleNavigate = useCallback(
+    (view: AppView) => {
+      if (view === activeView) return;
+      if (view === 'settings') {
+        if (activeView !== 'settings') {
+          setPreviousView(activeView);
+        }
+        setSlideMode('to-settings');
+        setActiveView('settings');
+        return;
+      }
 
-  const handleExploreProvider = useCallback((provider: string) => {
-    setFilters({ ...DEFAULT_FILTERS, provider });
-    setPage(1);
-    setActiveView('search');
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
+      if (activeView === 'settings') {
+        setSlideMode('from-settings');
+      } else {
+        setSlideMode('none');
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+      setActiveView(view);
+    },
+    [activeView]
+  );
 
   const handleOpenSettings = useCallback(() => {
-    setIsSettingsOpen(true);
-  }, []);
+    handleNavigate('settings');
+  }, [handleNavigate]);
+
+  const handleBackFromSettings = useCallback(() => {
+    handleNavigate(previousView);
+  }, [handleNavigate, previousView]);
+
+  const handleExploreProvider = useCallback(
+    (provider: string) => {
+      setFilters({ ...DEFAULT_FILTERS, provider });
+      setPage(1);
+      handleNavigate('search');
+    },
+    [handleNavigate]
+  );
 
   // Global keyboard shortcuts: `/` switches to Model search & focuses input, `Esc` clears search when no modal is open
   useEffect(() => {
+    if (!settings.keyboardShortcuts) return;
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (selectedModel || isCompareOpen || isSettingsOpen) return;
+      if (selectedModel || isCompareOpen) return;
 
       const target = e.target as HTMLElement | null;
       const tagName = target?.tagName?.toLowerCase();
@@ -208,7 +302,7 @@ export default function App() {
       if (e.key === '/' && !isEditingField && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         if (activeView !== 'search') {
-          setActiveView('search');
+          handleNavigate('search');
           window.requestAnimationFrame(() => searchInputRef.current?.focus());
         } else {
           searchInputRef.current?.focus();
@@ -222,14 +316,26 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeView, selectedModel, isCompareOpen, isSettingsOpen, filters.search]);
+  }, [
+    settings.keyboardShortcuts,
+    activeView,
+    selectedModel,
+    isCompareOpen,
+    filters.search,
+    handleNavigate,
+  ]);
+
+  const showCompareBar = activeView !== 'settings' && compareModels.length > 0;
 
   return (
-    <MotionConfig reducedMotion={animationsEnabled ? 'user' : 'always'}>
+    <MotionConfig reducedMotion={settings.animationsEnabled ? 'user' : 'always'}>
       <div id="top" className="relative min-h-screen bg-black text-white">
-        <VoidBackground animationsEnabled={animationsEnabled} />
+        <VoidBackground
+          animationsEnabled={settings.animationsEnabled}
+          showSpatialRings={settings.showSpatialRings}
+        />
 
-        <div className={`relative z-10 min-h-screen flex flex-col ${compareModels.length > 0 ? 'pb-20' : 'pb-12'}`}>
+        <div className={`relative z-10 min-h-screen flex flex-col ${showCompareBar ? 'pb-20' : 'pb-12'}`}>
           <Header
             activeView={activeView}
             targetCount={targetedModels.length}
@@ -237,137 +343,164 @@ export default function App() {
             onOpenSettings={handleOpenSettings}
           />
 
-          <main className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-            {activeView === 'home' && (
-              <HomePage
-                allModels={ALL_MODELS}
-                stats={stats}
-                targetCount={targetedModels.length}
-                animationsEnabled={animationsEnabled}
-                isTargeted={isTargeted}
-                onNavigate={handleNavigate}
-                onSelectModel={setSelectedModel}
-                onToggleTarget={toggleTarget}
-                onExploreProvider={handleExploreProvider}
-              />
-            )}
-
-          {activeView === 'search' && (
-            <div className="space-y-6">
-              <div className="space-y-2">
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                  Model search
-                </h1>
-                <p className="text-sm text-neutral-400 max-w-2xl">
-                  Search {stats.totalModels.toLocaleString('en-US')} models across{' '}
-                  {stats.totalProviders.toLocaleString('en-US')} providers, target favorites with
-                  the star icon, or select up to 3 to compare.
-                </p>
-              </div>
-
-              <SearchAndFilters
-                totalModels={stats.totalModels}
-                filteredCount={sortedModels.length}
-                filters={filters}
-                providerCounts={providerCounts}
-                availableYears={availableYears}
-                searchInputRef={searchInputRef}
-                onSearchChange={(val) => updateFilter('search', val)}
-                onProviderChange={(val) => updateFilter('provider', val)}
-                onYearChange={(val) => updateFilter('year', val)}
-                onPriceChange={(val: PriceFilter) => updateFilter('price', val)}
-                onContextChange={(val: ContextFilter) => updateFilter('context', val)}
-                onToggleBenchmark={handleToggleBenchmark}
-                onResetFilters={handleResetFilters}
-              />
-
-              <ModelsTable
-                models={pagedModels}
-                totalCount={sortedModels.length}
-                page={page}
-                pageSize={PAGE_SIZE}
-                sortKey={sortKey}
-                sortDirection={sortDirection}
-                compareIds={compareIds}
-                isTargeted={isTargeted}
-                onSort={handleSort}
-                onPageChange={setPage}
-                onSelectModel={setSelectedModel}
-                onToggleCompare={handleToggleCompare}
-                onToggleTarget={toggleTarget}
-                onResetFilters={handleResetFilters}
-              />
-            </div>
-          )}
-
-          {activeView === 'targets' && (
-            <TargetedModelsView
-              allModels={ALL_MODELS}
-              targetedModels={targetedModels}
-              compareIds={compareIds}
-              onSelectModel={setSelectedModel}
-              onToggleTarget={toggleTarget}
-              onClearTargets={clearTargets}
-              onToggleCompare={handleToggleCompare}
-              onQuickCompareTargeted={handleQuickCompareTargeted}
-              onGoToSearch={() => handleNavigate('search')}
-            />
-          )}
-        </main>
-
-        <footer className="max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 mt-8 border-t border-white/15 text-xs text-neutral-400 flex flex-wrap items-center justify-between gap-4">
-          <span>Flow Flex · {stats.totalModels.toLocaleString('en-US')} models indexed</span>
-          <div className="flex items-center gap-5">
-            <button
-              type="button"
-              onClick={handleToggleAnimations}
-              aria-pressed={!animationsEnabled}
-              className="text-neutral-300 hover:text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-white"
+          <div className="flex-1 w-full overflow-x-hidden">
+            <AnimatePresence
+              mode="wait"
+              custom={slideMode}
+              onExitComplete={() => {
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }}
             >
-              Animations: {animationsEnabled ? 'On' : 'Off'}
-            </button>
-            <a href="#top" className="text-white hover:underline underline-offset-4">
-              Back to top
-            </a>
+              <motion.main
+                key={activeView}
+                custom={slideMode}
+                variants={PAGE_SLIDE_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                className="max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8"
+              >
+                {activeView === 'home' && (
+                  <HomePage
+                    allModels={ALL_MODELS}
+                    stats={stats}
+                    targetCount={targetedModels.length}
+                    animationsEnabled={settings.animationsEnabled}
+                    isTargeted={isTargeted}
+                    onNavigate={handleNavigate}
+                    onSelectModel={setSelectedModel}
+                    onToggleTarget={toggleTarget}
+                    onExploreProvider={handleExploreProvider}
+                  />
+                )}
+
+                {activeView === 'search' && (
+                  <div className="space-y-6">
+                    <div className="space-y-2">
+                      <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                        Model search
+                      </h1>
+                      <p className="text-sm text-neutral-400 max-w-2xl">
+                        Search {stats.totalModels.toLocaleString('en-US')} models across{' '}
+                        {stats.totalProviders.toLocaleString('en-US')} providers, target favorites
+                        with the star icon, or select up to 3 to compare.
+                        {settings.requireAnyBenchmark
+                          ? ' Showing benchmarked models only.'
+                          : ''}
+                      </p>
+                    </div>
+
+                    <SearchAndFilters
+                      totalModels={stats.totalModels}
+                      filteredCount={sortedModels.length}
+                      filters={filters}
+                      providerCounts={providerCounts}
+                      availableYears={availableYears}
+                      searchInputRef={searchInputRef}
+                      keyboardShortcuts={settings.keyboardShortcuts}
+                      onSearchChange={(val) => updateFilter('search', val)}
+                      onProviderChange={(val) => updateFilter('provider', val)}
+                      onYearChange={(val) => updateFilter('year', val)}
+                      onPriceChange={(val: PriceFilter) => updateFilter('price', val)}
+                      onContextChange={(val: ContextFilter) => updateFilter('context', val)}
+                      onToggleBenchmark={handleToggleBenchmark}
+                      onResetFilters={handleResetFilters}
+                    />
+
+                    <ModelsTable
+                      models={pagedModels}
+                      totalCount={sortedModels.length}
+                      page={page}
+                      pageSize={PAGE_SIZE}
+                      sortKey={sortKey}
+                      sortDirection={sortDirection}
+                      compareIds={compareIds}
+                      compactTable={settings.compactTable}
+                      isTargeted={isTargeted}
+                      onSort={handleSort}
+                      onPageChange={setPage}
+                      onSelectModel={setSelectedModel}
+                      onToggleCompare={handleToggleCompare}
+                      onToggleTarget={toggleTarget}
+                      onResetFilters={handleResetFilters}
+                    />
+                  </div>
+                )}
+
+                {activeView === 'targets' && (
+                  <TargetedModelsView
+                    allModels={ALL_MODELS}
+                    targetedModels={targetedModels}
+                    compareIds={compareIds}
+                    onSelectModel={setSelectedModel}
+                    onToggleTarget={toggleTarget}
+                    onClearTargets={clearTargets}
+                    onToggleCompare={handleToggleCompare}
+                    onQuickCompareTargeted={handleQuickCompareTargeted}
+                    onGoToSearch={() => handleNavigate('search')}
+                  />
+                )}
+
+                {activeView === 'settings' && (
+                  <SettingsPage
+                    settings={settings}
+                    targetCount={targetedModels.length}
+                    previousLabel={VIEW_LABELS[previousView]}
+                    onToggleSetting={handleToggleSetting}
+                    onResetSettings={handleResetSettings}
+                    onClearTargets={clearTargets}
+                    onBack={handleBackFromSettings}
+                    onOpenTargets={() => handleNavigate('targets')}
+                  />
+                )}
+              </motion.main>
+            </AnimatePresence>
           </div>
-        </footer>
-      </div>
 
-      <ModelDetailModal
-        model={selectedModel}
-        allModels={ALL_MODELS}
-        isCompared={selectedModel ? compareIds.includes(selectedModel.id) : false}
-        compareFull={compareIds.length >= 3}
-        isTargeted={selectedModel ? isTargeted(selectedModel.id) : false}
-        onClose={() => setSelectedModel(null)}
-        onToggleCompare={handleToggleCompare}
-        onToggleTarget={toggleTarget}
-      />
+          <footer className="max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 mt-8 border-t border-white/15 text-xs text-neutral-400 flex flex-wrap items-center justify-between gap-4">
+            <span>Flow Flex · {stats.totalModels.toLocaleString('en-US')} models indexed</span>
+            <div className="flex items-center gap-5">
+              <button
+                type="button"
+                onClick={handleOpenSettings}
+                className="text-neutral-300 hover:text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-white"
+              >
+                Settings
+              </button>
+              <a href="#top" className="text-white hover:underline underline-offset-4">
+                Back to top
+              </a>
+            </div>
+          </footer>
+        </div>
 
-      <CompareBar
-        selectedModels={compareModels}
-        onRemoveModel={handleToggleCompare}
-        onOpenCompare={() => setIsCompareOpen(true)}
-        onClearCompare={handleClearCompare}
-      />
+        <ModelDetailModal
+          model={selectedModel}
+          allModels={ALL_MODELS}
+          isCompared={selectedModel ? compareIds.includes(selectedModel.id) : false}
+          compareFull={compareIds.length >= 3}
+          isTargeted={selectedModel ? isTargeted(selectedModel.id) : false}
+          onClose={() => setSelectedModel(null)}
+          onToggleCompare={handleToggleCompare}
+          onToggleTarget={toggleTarget}
+        />
 
-      <CompareModal
-        isOpen={isCompareOpen}
-        models={compareModels}
-        onClose={() => setIsCompareOpen(false)}
-        onRemoveModel={handleToggleCompare}
-        onClearCompare={handleClearCompare}
-      />
+        {activeView !== 'settings' && (
+          <CompareBar
+            selectedModels={compareModels}
+            onRemoveModel={handleToggleCompare}
+            onOpenCompare={() => setIsCompareOpen(true)}
+            onClearCompare={handleClearCompare}
+          />
+        )}
 
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        targetCount={targetedModels.length}
-        animationsEnabled={animationsEnabled}
-        onToggleAnimations={handleToggleAnimations}
-        onClearTargets={clearTargets}
-        onClose={() => setIsSettingsOpen(false)}
-        onViewTargets={() => handleNavigate('targets')}
-      />
+        <CompareModal
+          isOpen={isCompareOpen}
+          models={compareModels}
+          onClose={() => setIsCompareOpen(false)}
+          onRemoveModel={handleToggleCompare}
+          onClearCompare={handleClearCompare}
+        />
       </div>
     </MotionConfig>
   );

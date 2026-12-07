@@ -38,11 +38,16 @@ function createDotTexture(): THREE.CanvasTexture {
 
 interface VoidBackgroundProps {
   animationsEnabled?: boolean;
+  showSpatialRings?: boolean;
 }
 
-export function VoidBackground({ animationsEnabled = true }: VoidBackgroundProps) {
+export function VoidBackground({
+  animationsEnabled = true,
+  showSpatialRings = true,
+}: VoidBackgroundProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const enabledRef = useRef<boolean>(animationsEnabled);
+  const ringsRef = useRef<boolean>(showSpatialRings);
   const wakeLoopRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -51,6 +56,13 @@ export function VoidBackground({ animationsEnabled = true }: VoidBackgroundProps
       wakeLoopRef.current();
     }
   }, [animationsEnabled]);
+
+  useEffect(() => {
+    ringsRef.current = showSpatialRings;
+    if (wakeLoopRef.current) {
+      wakeLoopRef.current();
+    }
+  }, [showSpatialRings]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -285,6 +297,9 @@ export function VoidBackground({ animationsEnabled = true }: VoidBackgroundProps
         camera.position.set(0, 0, 32);
         camera.lookAt(0, 0, -28);
       }
+
+      ring1.visible = ringsRef.current;
+      ring2.visible = ringsRef.current;
 
       renderer.render(scene, camera);
       container.dataset.webglReady = 'true';

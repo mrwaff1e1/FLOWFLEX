@@ -16,6 +16,7 @@ interface SearchAndFiltersProps {
   providerCounts: ProviderCount[];
   availableYears: number[];
   searchInputRef: RefObject<HTMLInputElement | null>;
+  keyboardShortcuts?: boolean;
   onSearchChange: (value: string) => void;
   onProviderChange: (value: string) => void;
   onYearChange: (value: string) => void;
@@ -32,6 +33,7 @@ export function SearchAndFilters({
   providerCounts,
   availableYears,
   searchInputRef,
+  keyboardShortcuts = true,
   onSearchChange,
   onProviderChange,
   onYearChange,
@@ -75,25 +77,27 @@ export function SearchAndFilters({
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
-          ) : (
+          ) : keyboardShortcuts ? (
             <span
               aria-hidden="true"
               className="hidden sm:inline-block mr-4 font-mono text-xs text-neutral-400 border border-white/25 px-1.5 py-0.5 shrink-0"
             >
               /
             </span>
-          )}
+          ) : null}
         </div>
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-400">
           <p className="font-mono tabular-nums" aria-live="polite">
             {formatNumber(filteredCount)} {filteredCount === 1 ? 'model' : 'models'} found
           </p>
-          <p className="hidden sm:block text-neutral-400">
-            Press <kbd className="font-mono border border-white/25 px-1 text-white">/</kbd> to
-            focus search, <kbd className="font-mono border border-white/25 px-1 text-white">Esc</kbd>{' '}
-            to clear
-          </p>
+          {keyboardShortcuts && (
+            <p className="hidden sm:block text-neutral-400">
+              Press <kbd className="font-mono border border-white/25 px-1 text-white">/</kbd> to
+              focus search, <kbd className="font-mono border border-white/25 px-1 text-white">Esc</kbd>{' '}
+              to clear
+            </p>
+          )}
         </div>
       </div>
 

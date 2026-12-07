@@ -16,6 +16,7 @@ interface ModelsTableProps {
   sortKey: SortKey;
   sortDirection: SortDirection;
   compareIds: number[];
+  compactTable?: boolean;
   isTargeted: (modelId: number) => boolean;
   onSort: (key: SortKey) => void;
   onPageChange: (page: number) => void;
@@ -84,6 +85,7 @@ export function ModelsTable({
   sortKey,
   sortDirection,
   compareIds,
+  compactTable = false,
   isTargeted,
   onSort,
   onPageChange,
@@ -194,6 +196,8 @@ export function ModelsTable({
               const checkboxDisabled = !isChecked && compareFull;
               const paramsDisplay = m.params && m.params.toLowerCase() !== 'n/a' ? m.params : '—';
 
+              const cellPadY = compactTable ? 'py-1.5' : 'py-2.5';
+
               return (
                 <tr
                   key={m.id}
@@ -201,7 +205,7 @@ export function ModelsTable({
                   className="group cursor-pointer text-white hover:bg-white/[0.11] transition-colors"
                 >
                   <td
-                    className="px-2 py-2.5 text-center"
+                    className={`px-2 ${cellPadY} text-center`}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <button
@@ -229,7 +233,7 @@ export function ModelsTable({
                   </td>
 
                   <td
-                    className="px-2 py-2.5 text-center"
+                    className={`px-2 ${cellPadY} text-center`}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <input
@@ -242,7 +246,7 @@ export function ModelsTable({
                     />
                   </td>
 
-                  <td className="px-2 py-2.5 font-bold max-w-[180px]">
+                  <td className={`px-2 ${cellPadY} font-bold max-w-[180px]`}>
                     <button
                       type="button"
                       onClick={(e) => {
@@ -257,52 +261,52 @@ export function ModelsTable({
                   </td>
 
                   <td
-                    className="px-2 py-2.5 max-w-[125px] truncate text-neutral-300 group-hover:text-neutral-200"
+                    className={`px-2 ${cellPadY} max-w-[125px] truncate text-neutral-300 group-hover:text-neutral-200`}
                     title={m.provider}
                   >
                     {m.provider}
                   </td>
 
-                  <td className="px-2 py-2.5 font-mono tabular-nums whitespace-nowrap text-neutral-300 group-hover:text-neutral-200">
+                  <td className={`px-2 ${cellPadY} font-mono tabular-nums whitespace-nowrap text-neutral-300 group-hover:text-neutral-200`}>
                     <DashOrValue value={formatDate(m.releaseDate)} />
                   </td>
 
-                  <td className="px-2 py-2.5 font-mono tabular-nums whitespace-nowrap text-right">
+                  <td className={`px-2 ${cellPadY} font-mono tabular-nums whitespace-nowrap text-right`}>
                     <DashOrValue value={formatContext(m.contextTokens, m.contextRaw)} />
                   </td>
 
                   <td
-                    className="px-2 py-2.5 font-mono tabular-nums max-w-[100px] truncate text-neutral-300 group-hover:text-neutral-200"
+                    className={`px-2 ${cellPadY} font-mono tabular-nums max-w-[100px] truncate text-neutral-300 group-hover:text-neutral-200`}
                     title={paramsDisplay}
                   >
                     <DashOrValue value={paramsDisplay} />
                   </td>
 
-                  <td className="px-2 py-2.5 font-mono tabular-nums whitespace-nowrap text-right">
+                  <td className={`px-2 ${cellPadY} font-mono tabular-nums whitespace-nowrap text-right`}>
                     <DashOrValue value={formatPrice(m.inputPrice)} />
                   </td>
 
-                  <td className="px-2 py-2.5 font-mono tabular-nums whitespace-nowrap text-right">
+                  <td className={`px-2 ${cellPadY} font-mono tabular-nums whitespace-nowrap text-right`}>
                     <DashOrValue value={formatPrice(m.outputPrice)} />
                   </td>
 
-                  <td className="px-2 py-2.5 font-mono tabular-nums whitespace-nowrap text-right">
+                  <td className={`px-2 ${cellPadY} font-mono tabular-nums whitespace-nowrap text-right`}>
                     <DashOrValue value={formatScore(m.sweBench)} isBold />
                   </td>
 
-                  <td className="px-2 py-2.5 font-mono tabular-nums whitespace-nowrap text-right">
+                  <td className={`px-2 ${cellPadY} font-mono tabular-nums whitespace-nowrap text-right`}>
                     <DashOrValue value={formatScore(m.gpqaDiamond)} />
                   </td>
 
-                  <td className="px-2 py-2.5 font-mono tabular-nums whitespace-nowrap text-right">
+                  <td className={`px-2 ${cellPadY} font-mono tabular-nums whitespace-nowrap text-right`}>
                     <DashOrValue value={formatScore(m.mmluPro)} />
                   </td>
 
-                  <td className="px-2 py-2.5 font-mono tabular-nums whitespace-nowrap text-right">
+                  <td className={`px-2 ${cellPadY} font-mono tabular-nums whitespace-nowrap text-right`}>
                     <DashOrValue value={formatScore(m.aime2025)} />
                   </td>
 
-                  <td className="px-2 py-2.5 pr-3 font-mono tabular-nums whitespace-nowrap text-right">
+                  <td className={`px-2 ${cellPadY} pr-3 font-mono tabular-nums whitespace-nowrap text-right`}>
                     <DashOrValue value={formatScore(m.liveCodeBench)} />
                   </td>
                 </tr>
@@ -321,7 +325,7 @@ export function ModelsTable({
           const paramsDisplay = m.params && m.params.toLowerCase() !== 'n/a' ? m.params : '—';
 
           return (
-            <article key={m.id} className="ff-card-3d p-4 space-y-3">
+            <article key={m.id} className={`ff-card-3d ${compactTable ? 'p-3 space-y-2' : 'p-4 space-y-3'}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <button

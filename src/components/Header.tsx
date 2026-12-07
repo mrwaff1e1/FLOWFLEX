@@ -1,6 +1,6 @@
 import { Settings } from 'lucide-react';
 
-export type AppView = 'home' | 'search' | 'targets';
+export type AppView = 'home' | 'search' | 'targets' | 'settings';
 
 interface HeaderProps {
   activeView: AppView;
@@ -64,7 +64,12 @@ export function Header({
             type="button"
             onClick={onOpenSettings}
             aria-label="Settings"
-            className="inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium bg-white text-black hover:bg-neutral-200 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            aria-current={activeView === 'settings' ? 'page' : undefined}
+            className={`inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+              activeView === 'settings'
+                ? 'bg-black text-white border-white'
+                : 'bg-white text-black border-white hover:bg-neutral-200'
+            }`}
           >
             <Settings className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Settings</span>
