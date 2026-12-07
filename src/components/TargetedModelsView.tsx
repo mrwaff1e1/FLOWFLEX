@@ -1,4 +1,4 @@
-import { ArrowRight, Star, Trash2, User } from 'lucide-react';
+import { ArrowRight, Star, Trash2 } from 'lucide-react';
 import type { AIModel } from '../types/model';
 import {
   formatContext,
@@ -13,28 +13,24 @@ interface TargetedModelsViewProps {
   allModels: AIModel[];
   targetedModels: AIModel[];
   compareIds: number[];
-  isSignedIn: boolean;
   onSelectModel: (model: AIModel) => void;
   onToggleTarget: (model: AIModel) => void;
   onClearTargets: () => void;
   onToggleCompare: (modelId: number) => void;
   onQuickCompareTargeted: (modelsToCompare: AIModel[]) => void;
   onGoToSearch: () => void;
-  onOpenAccount: () => void;
 }
 
 export function TargetedModelsView({
   allModels,
   targetedModels,
   compareIds,
-  isSignedIn,
   onSelectModel,
   onToggleTarget,
   onClearTargets,
   onToggleCompare,
   onQuickCompareTargeted,
   onGoToSearch,
-  onOpenAccount,
 }: TargetedModelsViewProps) {
   const compareFull = compareIds.length >= 3;
   const starterSuggestions = getTopModelsByBenchmark(allModels, 'sweBench', 4);
@@ -85,23 +81,6 @@ export function TargetedModelsView({
           )}
         </div>
       </div>
-
-      {!isSignedIn && (
-        <div className="pb-6 border-b border-white/10 flex flex-wrap items-center justify-between gap-4">
-          <div className="text-xs sm:text-sm text-neutral-300">
-            Targeted models are saved in this browser. Sign in or create an account to save them to
-            your profile across sessions.
-          </div>
-          <button
-            type="button"
-            onClick={onOpenAccount}
-            className="inline-flex items-center gap-2 py-1.5 text-xs sm:text-sm font-semibold text-white border-b border-white/40 hover:border-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-white"
-          >
-            <User className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Sign in / Create account</span>
-          </button>
-        </div>
-      )}
 
       {targetedModels.length === 0 ? (
         <div className="space-y-10">

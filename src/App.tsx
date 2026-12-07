@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import modelsData from './data/models.json';
-import { AccountModal } from './components/AccountModal';
 import { CompareBar } from './components/CompareBar';
 import { CompareModal } from './components/CompareModal';
 import { Header, type AppView } from './components/Header';
@@ -9,6 +8,7 @@ import { HomePage } from './components/HomePage';
 import { ModelDetailModal } from './components/ModelDetailModal';
 import { ModelsTable } from './components/ModelsTable';
 import { SearchAndFilters } from './components/SearchAndFilters';
+import { SettingsModal } from './components/SettingsModal';
 import { TargetedModelsView } from './components/TargetedModelsView';
 import { VoidBackground } from './components/VoidBackground';
 import { useAuthTargets } from './contexts/AuthTargetsContext';
@@ -61,7 +61,7 @@ export default function App() {
   const [selectedModel, setSelectedModel] = useState<AIModel | null>(null);
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [isCompareOpen, setIsCompareOpen] = useState<boolean>(false);
-  const [isAccountOpen, setIsAccountOpen] = useState<boolean>(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [animationsEnabled, setAnimationsEnabled] = useState<boolean>(loadInitialAnimationsPref);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -80,17 +80,10 @@ export default function App() {
   }, []);
 
   const {
-    user,
-    authReady,
-    isSigningIn,
-    authError,
     targetIds,
     isTargeted,
     toggleTarget,
     clearTargets,
-    signInWithGoogle,
-    signOutUser,
-    clearAuthError,
   } = useAuthTargets();
 
   const stats = useMemo(() => computeDatasetStats(ALL_MODELS), []);
@@ -198,15 +191,14 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
-  const handleOpenAccount = useCallback(() => {
-    clearAuthError();
-    setIsAccountOpen(true);
-  }, [clearAuthError]);
+  const handleOpenSettings = useCallback(() => {
+    setIsSettingsOpen(true);
+  }, []);
 
   // Global keyboard shortcuts: `/` switches to Model search & focuses input, `Esc` clears search when no modal is open
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (selectedModel || isCompareOpen || isAccountOpen) return;
+      if (selectedModel || isCompareOpen || isSettingsOpen) return;
 
       const target = e.target as HTMLElement | null;
       const tagName = target?.tagName?.toLowerCase();
@@ -230,7 +222,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeView, selectedModel, isCompareOpen, isAccountOpen, filters.search]);
+  }, [activeView, selectedModel, isCompareOpen, isSettingsOpen, filters.search]);
 
   return (
     <MotionConfig reducedMotion={animationsEnabled ? 'user' : 'always'}>
@@ -241,10 +233,8 @@ export default function App() {
           <Header
             activeView={activeView}
             targetCount={targetedModels.length}
-            userDisplayName={user?.displayName || user?.email?.split('@')[0] || null}
-            isSignedIn={Boolean(user)}
             onNavigate={handleNavigate}
-            onOpenAccount={handleOpenAccount}
+            onOpenSettings={handleOpenSettings}
           />
 
           <main className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -315,14 +305,12 @@ export default function App() {
               allModels={ALL_MODELS}
               targetedModels={targetedModels}
               compareIds={compareIds}
-              isSignedIn={Boolean(user)}
               onSelectModel={setSelectedModel}
               onToggleTarget={toggleTarget}
               onClearTargets={clearTargets}
               onToggleCompare={handleToggleCompare}
               onQuickCompareTargeted={handleQuickCompareTargeted}
               onGoToSearch={() => handleNavigate('search')}
-              onOpenAccount={handleOpenAccount}
             />
           )}
         </main>
@@ -371,18 +359,13 @@ export default function App() {
         onClearCompare={handleClearCompare}
       />
 
-      <AccountModal
-        isOpen={isAccountOpen}
-        user={user}
-        authReady={authReady}
-        isSigningIn={isSigningIn}
-        authError={authError}
+      <SettingsModal
+        isOpen={isSettingsOpen}
         targetCount={targetedModels.length}
         animationsEnabled={animationsEnabled}
         onToggleAnimations={handleToggleAnimations}
-        onClose={() => setIsAccountOpen(false)}
-        onSignIn={signInWithGoogle}
-        onSignOut={signOutUser}
+        onClearTargets={clearTargets}
+        onClose={() => setIsSettingsOpen(false)}
         onViewTargets={() => handleNavigate('targets')}
       />
       </div>

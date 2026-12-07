@@ -211,7 +211,7 @@ export function HomePage({
       step: '02 · Curated Shortlist',
       title: 'Star contenders into Targeted models',
       detail:
-        'Build a personal shortlist as you explore leaderboards or filter results. Sign in under Account to sync your starred contenders across sessions and devices.',
+        'Build a personal shortlist as you explore leaderboards or filter results. Your starred contenders stay saved in your browser for quick inspection and comparison.',
     },
     {
       step: '03 · Decision Verification',

@@ -1,23 +1,19 @@
-import { User } from 'lucide-react';
+import { Settings } from 'lucide-react';
 
 export type AppView = 'home' | 'search' | 'targets';
 
 interface HeaderProps {
   activeView: AppView;
   targetCount: number;
-  userDisplayName: string | null;
-  isSignedIn: boolean;
   onNavigate: (view: AppView) => void;
-  onOpenAccount: () => void;
+  onOpenSettings: () => void;
 }
 
 export function Header({
   activeView,
   targetCount,
-  userDisplayName,
-  isSignedIn,
   onNavigate,
-  onOpenAccount,
+  onOpenSettings,
 }: HeaderProps) {
   const navItems: Array<{ id: AppView; label: string }> = [
     { id: 'home', label: 'Home page' },
@@ -66,14 +62,12 @@ export function Header({
         <div className="shrink-0">
           <button
             type="button"
-            onClick={onOpenAccount}
-            aria-label={isSignedIn ? `Account: ${userDisplayName ?? 'Signed in'}` : 'Account'}
+            onClick={onOpenSettings}
+            aria-label="Settings"
             className="inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium bg-white text-black hover:bg-neutral-200 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
-            <User className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span className="max-w-[110px] truncate">
-              {isSignedIn ? (userDisplayName || 'Account') : 'Account'}
-            </span>
+            <Settings className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Settings</span>
           </button>
         </div>
       </div>
